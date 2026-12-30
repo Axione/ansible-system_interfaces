@@ -199,6 +199,8 @@
     name: NetworkManager
     state: restarted
 
+# On Debian, ifdown ignores an interface configured by something else (netplan, cloud-init, installer), and ifup then fails
+# because the address is already there: this address is removed just before, and put back when ifup fails.
 - name: Bounce network devices
   become: true
   changed_when: false
@@ -210,8 +212,26 @@
     {% endfor %}
 
     {% for interface in all_interfaces_changed %}
+    {% if ansible_facts.os_family == 'Debian' %}
+    {% set parent = interface.split(':') | first %}
+    old_addrs=; old_route=;
+    if ifquery --allow auto --list | grep -qx {{ interface }} && ! ifquery --state {{ interface }} >/dev/null 2>&1; then
+      old_route=$(ip -4 route show default dev {{ parent }});
+      for addr in $(ifquery {{ interface }} | sed -n 's/^address: //p'); do
+        old_addrs=\"$old_addrs $(ip -o addr show dev {{ parent }} to ${addr%%/*} | awk '{print $4}')\";
+        ip addr flush dev {{ parent }} to ${addr%%/*};
+      done;
+      if [ -n \"$old_route\" ] && ifquery {{ interface }} | grep -q '^gateway: '; then
+        ip -4 route flush default dev {{ parent }};
+      fi;
+    fi;
+    {% endif %}
     if ! ifup {% if ansible_facts.os_family == 'Debian' %}--allow auto {% endif %}{{ interface }}; then
       echo \"Failed to bring up interface {{ interface }}\";
+      {% if ansible_facts.os_family == 'Debian' %}
+      for addr in $old_addrs; do ip addr replace $addr dev {{ parent }}; done;
+      if [ -n \"$old_route\" ]; then ip route replace $old_route dev {{ parent }}; fi;
+      {% endif %}
       returncode=1
     fi;
     {% endfor %}

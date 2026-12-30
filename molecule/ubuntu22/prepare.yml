@@ -25,6 +25,11 @@
       ansible.builtin.shell: |
         ip link add test0 type veth peer name test1
         ip link set test1 up
+        # Address set by something else than ifupdown, as netplan does on Ubuntu
+        ip link set test0 up
+        ip addr add 10.99.0.1/24 dev test0
+        # Not declared in the role: it must stay
+        ip addr add 10.98.0.1/24 dev test0
         mkdir -p /run/udev/data
         echo "I:1" > /run/udev/data/n$(cat /sys/class/net/test0/ifindex)
       args:

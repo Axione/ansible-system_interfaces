@@ -18,3 +18,10 @@
             that:
               - "'10.99.0.1/24' in __ip_addr_output.stdout"
             fail_msg: "One or more expected alias addresses are missing from 'ip addr show'"
+
+    - name: Check the other address of the interface is kept
+      ansible.builtin.command: ip -4 -o addr show dev test0 to 10.98.0.1
+      register: __check
+      changed_when: false
+      failed_when: __check.stdout | length == 0
+      when: ansible_facts.os_family == 'Debian'
