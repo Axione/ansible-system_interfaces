@@ -310,3 +310,13 @@
   when: bridge_check.diff
   vars:
     bridge_check: "{{ item | bridge_check }}"
+
+# Must stay the last one: NetworkManager could cut an interface which still uses this profile
+- name: Remove the profiles of cloud-init
+  become: true
+  ansible.builtin.file:
+    path: "{{ interfaces_net_path }}/cloud-init-{{ item.device }}.nmconnection"
+    state: absent
+  loop: "{{ interfaces_ether_interfaces }}"
+  loop_control:
+    label: "{{ item.device }}"

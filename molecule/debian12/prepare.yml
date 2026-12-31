@@ -47,3 +47,46 @@
         name: NetworkManager
         state: started
       when: ansible_facts.os_family == 'RedHat'
+
+    - name: Install cloud-init
+      ansible.builtin.package:
+        name: cloud-init
+      when: ansible_facts.distribution in ['OracleLinux', 'Rocky', 'Ubuntu']
+
+    - name: Create the account and the sudo rule of cloud-init
+      ansible.builtin.shell: |
+        useradd -m cloud-user
+        echo 'cloud-user ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/90-cloud-init-users
+      args:
+        creates: /etc/sudoers.d/90-cloud-init-users
+
+    - name: Create a netplan configuration
+      ansible.builtin.shell: |
+        mkdir -p /etc/netplan
+        printf 'network:\n  version: 2\n' > /etc/netplan/50-cloud-init.yaml
+      args:
+        creates: /etc/netplan/50-cloud-init.yaml
+      when: ansible_facts.distribution == 'Ubuntu'
+
+    - name: Create the profiles of cloud-init and of the installer
+      ansible.builtin.copy:
+        dest: "/etc/NetworkManager/system-connections/{{ item.name }}.nmconnection"
+        content: |
+          [connection]
+          id={{ item.name }}
+          type={{ item.type | default('ethernet') }}
+          autoconnect={{ item.device == 'test0' }}
+          interface-name={{ item.device }}
+          autoconnect-priority={{ item.priority }}
+          [ipv4]
+          method=manual
+          address1={{ item.address }}
+        mode: "0600"
+      loop:
+        - {name: cloud-init-test0, device: test0, priority: 120, address: 10.99.0.1/24}
+        - {name: ens998, device: ens998, priority: 0, address: 10.97.0.1/24}
+        - {name: ens999, device: ens999, priority: 0, address: 10.96.0.1/24}
+        - {name: bond9, device: bond9, type: bond, priority: 0, address: 10.96.0.2/24}
+      when:
+        - ansible_facts.os_family == 'RedHat'
+        - ansible_facts.distribution_major_version | int >= 9

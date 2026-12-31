@@ -17,3 +17,13 @@ interfaces_setup_gather_subset: "{{ omit }}"
 interfaces_bond_setup_slaves: true
 interfaces_merge: false
 interfaces_skip_handlers: false
+
+## Tools which also configure the network, to turn off once a clone has its address
+# present: not changed, disabled: no more used at boot, absent: removed
+interfaces_cloudinit_state: present
+# Accounts created by cloud-init to remove, with its sudo rule. For example: [cloud-user]
+interfaces_cloudinit_remove_users: []
+# Debian family: remove network-manager, netplan.io and /etc/netplan
+interfaces_remove_netplan: false
+# NetworkManager: remove the profiles of missing cards when their address matches this regular expression. Empty: none
+interfaces_remove_missing_profiles_regex: ""

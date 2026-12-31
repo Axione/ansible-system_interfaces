@@ -1,4 +1,7 @@
 ---
+- name: "Include cloud-init tasks"
+  ansible.builtin.import_tasks: cloudinit.yml
+
 - name: "Include family tasks"
   ansible.builtin.include_tasks: "{{ ansible_facts.os_family | lower }}.yml"
 
@@ -16,6 +19,10 @@
 - name: "Include ethernet configuration"
   ansible.builtin.import_tasks: 'ethernet_configuration.yml'
   when: interfaces_ether_interfaces is defined
+
+- name: "Include unused profiles tasks"
+  ansible.builtin.import_tasks: unused_profiles.yml
+  when: interfaces_use_nmconnection | bool
 
 - name: "Debian | Merge configuration in interface file"
   ansible.builtin.assemble:

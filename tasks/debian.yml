@@ -5,8 +5,31 @@
     state: '{{ interfaces_pkg_state }}'
     update_cache: true
     cache_valid_time: 3600
+  register: __pkg_result
+  retries: 12
+  delay: 10
+  until: __pkg_result is success
   tags: package
   become: true
+
+# After the installation of ifupdown: a failure in between would leave the host without any of them
+- name: "Debian | Remove the packages of netplan"
+  become: true
+  ansible.builtin.apt:
+    name: [network-manager, netplan.io]
+    state: absent
+  register: __pkg_result
+  retries: 12
+  delay: 10
+  until: __pkg_result is success
+  when: interfaces_remove_netplan | bool
+
+- name: "Debian | Remove the files of netplan"
+  become: true
+  ansible.builtin.file:
+    path: /etc/netplan
+    state: absent
+  when: interfaces_remove_netplan | bool
 
 - name: Debian | install VLAN packages
   become: true

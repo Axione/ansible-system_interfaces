@@ -18,6 +18,11 @@
       ansible.builtin.include_role:
         name: ansible-system_interfaces
       vars:
+        interfaces_cloudinit_state: "{{ 'absent' if ansible_facts.distribution in ['OracleLinux', 'Ubuntu'] else 'disabled' }}"
+        interfaces_cloudinit_remove_users:
+          - cloud-user
+        interfaces_remove_netplan: "{{ ansible_facts.distribution == 'Ubuntu' }}"
+        interfaces_remove_missing_profiles_regex: "^10[.]96[.]"
         interfaces_ether_interfaces:
           - device: test0
             bootproto: static

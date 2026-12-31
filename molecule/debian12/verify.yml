@@ -25,3 +25,36 @@
       changed_when: false
       failed_when: __check.stdout | length == 0
       when: ansible_facts.os_family == 'Debian'
+
+    - name: Check the account of cloud-init and its sudo rule are removed
+      ansible.builtin.shell: "! id cloud-user && test ! -e /home/cloud-user && test ! -e /etc/sudoers.d/90-cloud-init-users"
+      changed_when: false
+
+    - name: Check cloud-init is removed
+      ansible.builtin.shell: "! command -v cloud-init"
+      changed_when: false
+      when: ansible_facts.distribution in ['OracleLinux', 'Ubuntu']
+
+    - name: Check cloud-init is disabled and still installed
+      ansible.builtin.shell: command -v cloud-init && test -e /etc/cloud/cloud-init.disabled
+      changed_when: false
+      when: ansible_facts.distribution == 'Rocky'
+
+    - name: Check netplan is removed
+      ansible.builtin.shell: "! command -v netplan && test ! -e /etc/netplan"
+      changed_when: false
+      when: ansible_facts.distribution == 'Ubuntu'
+
+    - name: Check only the unused profiles are removed, and the profile of the role is active
+      ansible.builtin.shell: |
+        set -e
+        cd /etc/NetworkManager/system-connections
+        test ! -e cloud-init-test0.nmconnection
+        test ! -e ens999.nmconnection
+        test -e ens998.nmconnection
+        test -e bond9.nmconnection
+        test "$(nmcli -g GENERAL.CONNECTION device show test0)" = test0
+      changed_when: false
+      when:
+        - ansible_facts.os_family == 'RedHat'
+        - ansible_facts.distribution_major_version | int >= 9

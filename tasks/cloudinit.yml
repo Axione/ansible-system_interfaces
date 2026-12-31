@@ -1,0 +1,66 @@
+---
+# It only serves for the first boot of a clone. Nothing is done with the default values
+- name: "CLOUDINIT | Check the options"
+  ansible.builtin.assert:
+    that: interfaces_cloudinit_state in ['present', 'disabled', 'absent']
+    fail_msg: "interfaces_cloudinit_state must be present, disabled or absent"
+    quiet: true
+
+- name: "CLOUDINIT | Remove the package"
+  become: true
+  ansible.builtin.package:
+    name: cloud-init
+    state: absent
+  register: __pkg_result
+  retries: 12
+  delay: 10
+  until: __pkg_result is success
+  when: interfaces_cloudinit_state == 'absent'
+
+# Not on the Debian family: dpkg does not put a deleted configuration file back when the package is installed again
+- name: "CLOUDINIT | Remove its files"
+  become: true
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/cloud
+    - /var/lib/cloud
+  when:
+    - interfaces_cloudinit_state == 'absent'
+    - ansible_facts.os_family == 'RedHat'
+
+- name: "CLOUDINIT | Check if it is installed"
+  ansible.builtin.stat:
+    path: /etc/cloud
+  register: __interfaces_cloud
+  when: interfaces_cloudinit_state == 'disabled'
+
+# Otherwise it looks for its data at each boot, and could configure the host again
+- name: "CLOUDINIT | Disable it"
+  become: true
+  ansible.builtin.copy:
+    dest: /etc/cloud/cloud-init.disabled
+    content: ""
+    owner: root
+    group: root
+    mode: '0644'
+  when:
+    - interfaces_cloudinit_state == 'disabled'
+    - __interfaces_cloud.stat.exists
+
+# They have sudo without password, and the removal of the package leaves them
+- name: "CLOUDINIT | Remove the sudo rule of its accounts"
+  become: true
+  ansible.builtin.file:
+    path: /etc/sudoers.d/90-cloud-init-users
+    state: absent
+  when: interfaces_cloudinit_remove_users | length > 0
+
+- name: "CLOUDINIT | Remove its accounts"
+  become: true
+  ansible.builtin.user:
+    name: "{{ item }}"
+    state: absent
+    remove: true
+  loop: "{{ interfaces_cloudinit_remove_users }}"

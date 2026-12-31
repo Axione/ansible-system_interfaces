@@ -1,0 +1,51 @@
+---
+# The profile of cloud-init has a higher priority than the one of this role, which would never be used after a reboot.
+# Only looked for here: a handler removes it once the interfaces are up with the new profile
+- name: "NETWORKMANAGER | Look for the profiles of cloud-init"
+  become: true
+  ansible.builtin.stat:
+    path: "{{ interfaces_net_path }}/cloud-init-{{ item.device }}.nmconnection"
+    get_checksum: false
+  loop: "{{ interfaces_ether_interfaces }}"
+  loop_control:
+    label: "{{ item.device }}"
+  register: __interfaces_cloud_profiles
+  changed_when: __interfaces_cloud_profiles.stat.exists
+  when: interfaces_cloudinit_state != 'present'
+  notify: Remove the profiles of cloud-init
+
+# An installer keeps its own profile, with the address used to build the image. It would be used if a card got this name
+- name: "NETWORKMANAGER | Look for the profiles of missing cards"
+  become: true
+  ansible.builtin.shell: |
+    for file in {{ interfaces_net_path }}/*.nmconnection; do
+      [ -f "$file" ] || continue
+      grep -q -e '^type=ethernet$' -e '^type=802-3-ethernet$' "$file" || continue
+      name=$(sed -n '/^interface-name=/{s///p;q}' "$file")
+      [ -n "$name" ] && [ ! -e "/sys/class/net/$name" ] || continue
+      case " {{ __managed | join(' ') }} " in *" $name "*) continue ;; esac
+      address=$(sed -nE 's/^address1?=//p' "$file")
+      grep -qE -- {{ interfaces_remove_missing_profiles_regex | quote }} <<< "$address" && echo "$file"
+    done
+    exit 0
+  args:
+    executable: /bin/bash
+  vars:
+    # The interfaces which are just configured do not all exist yet
+    __managed: >-
+      {{ interfaces_ether_interfaces | map(attribute='device') | list
+         + interfaces_bridge_interfaces | map(attribute='device') | list
+         + interfaces_bridge_interfaces | map(attribute='ports') | flatten
+         + interfaces_bond_interfaces | map(attribute='device') | list
+         + interfaces_bond_interfaces | map(attribute='bond_slaves') | flatten }}
+  register: __interfaces_missing_profiles
+  changed_when: false
+  check_mode: false
+  when: interfaces_remove_missing_profiles_regex | length > 0
+
+- name: "NETWORKMANAGER | Remove the profiles of missing cards"
+  become: true
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ __interfaces_missing_profiles.stdout_lines | default([]) }}"
